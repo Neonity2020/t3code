@@ -79,7 +79,11 @@ export function isCommandMissingCause(error: unknown): boolean {
   return error instanceof PlatformError.PlatformError && error.reason._tag === "NotFound";
 }
 
-export const spawnAndCollect = (binaryPath: string, command: ChildProcess.Command) =>
+export const spawnAndCollect = (
+  binaryPath: string,
+  command: ChildProcess.Command,
+  stdin?: string,
+) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const child = yield* spawner.spawn(command);
@@ -88,9 +92,12 @@ export const spawnAndCollect = (binaryPath: string, command: ChildProcess.Comman
         collectStreamAsString(child.stdout),
         collectStreamAsString(child.stderr),
         child.exitCode.pipe(Effect.map(Number)),
+        ...(stdin === undefined
+          ? []
+          : [Stream.run(Stream.encodeText(Stream.make(stdin)), child.stdin)]),
       ],
       { concurrency: "unbounded" },
-    );
+    ).pipe(Effect.map(([stdout, stderr, exitCode]) => [stdout, stderr, exitCode] as const));
 
     const result: CommandResult = { stdout, stderr, code: exitCode };
     if (yield* isWindowsCommandNotFound(exitCode, stderr)) {

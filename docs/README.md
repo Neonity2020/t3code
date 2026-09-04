@@ -1,11 +1,19 @@
-# T3 Code docs
+# T3 Code documentation
 
-## Using T3 Code
+T3 Code is the open-source control plane for coding agents: bring your own
+provider subscription, work from desktop, web, or mobile, and keep control of
+your code and Git workflow.
 
-- [Install and first run](./user/install.md)
-- [Permission modes](./user/permission-modes.md)
-- [Keyboard shortcuts](./user/keybindings.md)
-- [Organizing threads](./user/thread-sidebar.md)
+## Get started
+
+- [Install T3 Code and connect your first provider](./user/install.md)
+- [Choose a permission mode](./user/permission-modes.md)
+- [Use keyboard shortcuts](./user/keybindings.md)
+
+## Work with agents
+
+- [Write prompts and use the composer](./user/composer.md)
+- [Organize projects and threads](./user/thread-sidebar.md)
 - [Review usage](./user/usage.md)
 - [Anonymous usage data](./user/telemetry.md)
 - [Customize a project icon](./user/project-settings.md)
@@ -17,7 +25,24 @@
 - [Background service (Linux)](./user/background-service.md)
 - Providers: [Codex](./user/providers-codex.md) · [Claude](./user/providers-claude.md) · [OpenCode](./user/providers-opencode.md)
 
-Mobile app: [apps/mobile/README.md](../apps/mobile/README.md)
+## Providers
+
+- [Install and authenticate a provider](./user/install.md#providers)
+- [Codex](./user/providers-codex.md)
+- [Claude Code](./user/providers-claude.md)
+
+## Ship code
+
+- [Source control and pull requests](./user/source-control.md)
+
+## Use T3 Code anywhere
+
+- [Connect remotely](./user/remote-access.md)
+- [Mobile app appearance](./user/mobile-appearance.md)
+- [Run a Linux background service](./user/background-service.md)
+- [Keep the app and server in sync](./user/updating.md)
+
+Mobile app setup: [apps/mobile/README.md](../apps/mobile/README.md)
 
 ---
 
