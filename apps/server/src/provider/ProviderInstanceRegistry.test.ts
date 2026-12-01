@@ -24,6 +24,7 @@ import {
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import { OpenCodeSettings } from "@t3tools/provider-opencode/settings";
 import { PiDriver } from "@t3tools/provider-pi/server";
+import { RpiDriver } from "@t3tools/provider-rpi/server";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
@@ -413,6 +414,31 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
       const updated = yield* registry.getInstance(instanceId);
       const after = yield* updated!.snapshot.getSnapshot;
       expect(after.displayName).toBe("Pi");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("registers and updates an RpiDriver instance", () =>
+    Effect.gen(function* () {
+      const instanceId = ProviderInstanceId.make("rpi-account");
+      const entry = {
+        driver: RpiDriver.driverKind,
+        enabled: true,
+        config: { ...RpiDriver.defaultConfig(), binaryPath: "unused-rpi" },
+      };
+      const { registry, mutator } = yield* makeProviderInstanceRegistry({
+        drivers: [RpiDriver],
+        configMap: { [instanceId]: { ...entry, displayName: "My rpi account" } },
+      });
+      const initial = yield* registry.getInstance(instanceId);
+      expect(initial).toBeDefined();
+      const before = yield* initial!.snapshot.getSnapshot;
+      expect(before.displayName).toBe("My rpi account");
+
+      yield* mutator.reconcile({ [instanceId]: entry });
+
+      const updated = yield* registry.getInstance(instanceId);
+      const after = yield* updated!.snapshot.getSnapshot;
+      expect(after.displayName).toBe("rpi");
     }).pipe(Effect.provide(layerTest)),
   );
 
