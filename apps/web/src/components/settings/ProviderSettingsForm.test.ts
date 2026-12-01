@@ -72,6 +72,21 @@ describe("ProviderSettingsForm helpers", () => {
     ]);
   });
 
+  it("derives the expected settings fields for rpi", () => {
+    const rpi = DRIVER_OPTION_BY_VALUE[ProviderDriverKind.make("rpi")];
+    expect(rpi).toBeDefined();
+
+    const fields = deriveProviderSettingsFields(rpi!);
+    expect(fields.map((field) => field.key)).toEqual([
+      "binaryPath",
+      "provider",
+      "model",
+      "baseUrl",
+      "allowShell",
+    ]);
+    expect(fields.find((field) => field.key === "allowShell")?.control).toBe("switch");
+  });
+
   it("preserves unknown config keys while omitting empty configurable fields", () => {
     const opencode = DRIVER_OPTION_BY_VALUE[ProviderDriverKind.make("opencode")];
     expect(opencode).toBeDefined();

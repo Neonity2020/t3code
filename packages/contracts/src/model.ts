@@ -133,6 +133,7 @@ const CURSOR_DRIVER_KIND = ProviderDriverKind.make("cursor");
 const GROK_DRIVER_KIND = ProviderDriverKind.make("grok");
 const OPENCODE_DRIVER_KIND = ProviderDriverKind.make("opencode");
 const PI_DRIVER_KIND = ProviderDriverKind.make("pi");
+const RPI_DRIVER_KIND = ProviderDriverKind.make("rpi");
 
 export const DEFAULT_MODEL = "gpt-5.6-sol";
 
@@ -159,6 +160,7 @@ export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, strin
   [OPENCODE_DRIVER_KIND]: "openai/gpt-5",
   [ProviderDriverKind.make("antigravity")]: ANTIGRAVITY_DEFAULT_MODEL,
   [PI_DRIVER_KIND]: "default",
+  [RPI_DRIVER_KIND]: "gpt-4o-mini",
 };
 
 /** Per-provider text generation model defaults. */
@@ -208,4 +210,5 @@ export const PROVIDER_DISPLAY_NAMES: Partial<Record<ProviderDriverKind, string>>
   [GROK_DRIVER_KIND]: "Grok",
   [OPENCODE_DRIVER_KIND]: "OpenCode",
   [PI_DRIVER_KIND]: "Pi",
+  [RPI_DRIVER_KIND]: "rpi",
 };

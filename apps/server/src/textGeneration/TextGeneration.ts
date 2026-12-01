@@ -14,7 +14,8 @@ export type TextGenerationProvider =
   | "cursor"
   | "grok"
   | "opencode"
-  | "pi";
+  | "pi"
+  | "rpi";
 
 export interface CommitMessageGenerationInput {
   cwd: string;

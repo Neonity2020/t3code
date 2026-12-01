@@ -34,6 +34,7 @@ import {
   ProviderDriverKind,
   type ProviderInstanceConfigMap,
   ProviderInstanceId,
+  type RpiSettings,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -46,6 +47,7 @@ import type { BuiltInDriversEnv } from "../builtInDrivers.ts";
 import { AntigravityInstallation } from "../AntigravityInstallation.ts";
 import { ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
+import { AntigravityDriver } from "../Drivers/AntigravityDriver.ts";
 import { ClaudeDriver } from "../Drivers/ClaudeDriver.ts";
 import { CodexDriver } from "../Drivers/CodexDriver.ts";
 import { CursorDriver } from "../Drivers/CursorDriver.ts";
@@ -53,6 +55,7 @@ import { GrokDriver } from "../Drivers/GrokDriver.ts";
 import { OpenCodeDriver } from "../Drivers/OpenCodeDriver.ts";
 import * as ModelManifest from "../ModelManifest.ts";
 import { PiDriver } from "../Drivers/PiDriver.ts";
+import { RpiDriver } from "../Drivers/RpiDriver.ts";
 import { OpenCodeRuntimeLive } from "../opencodeRuntime.ts";
 import * as CodexResetCredit from "./codexResetCredit.ts";
 import { NoOpProviderEventLoggers, ProviderEventLoggers } from "./ProviderEventLoggers.ts";
@@ -143,6 +146,17 @@ const makeOpenCodeConfig = (overrides: Partial<OpenCodeSettings>): OpenCodeSetti
 const makePiConfig = (overrides: Partial<PiSettings>): PiSettings => ({
   enabled: false,
   binaryPath: "pi",
+  customModels: [],
+  ...overrides,
+});
+
+const makeRpiConfig = (overrides: Partial<RpiSettings>): RpiSettings => ({
+  enabled: false,
+  binaryPath: "rpi",
+  provider: "openai",
+  model: "gpt-4o-mini",
+  baseUrl: "",
+  allowShell: true,
   customModels: [],
   ...overrides,
 });
@@ -343,6 +357,7 @@ describe("ProviderInstanceRegistryLive — all drivers slice", () => {
       const grokId = ProviderInstanceId.make("grok_default");
       const openCodeId = ProviderInstanceId.make("opencode_default");
       const piId = ProviderInstanceId.make("pi_default");
+      const rpiId = ProviderInstanceId.make("rpi_default");
 
       const codexDriverKind = ProviderDriverKind.make("codex");
       const claudeDriverKind = ProviderDriverKind.make("claudeAgent");
@@ -350,6 +365,7 @@ describe("ProviderInstanceRegistryLive — all drivers slice", () => {
       const grokDriverKind = ProviderDriverKind.make("grok");
       const openCodeDriverKind = ProviderDriverKind.make("opencode");
       const piDriverKind = ProviderDriverKind.make("pi");
+      const rpiDriverKind = ProviderDriverKind.make("rpi");
 
       const configMap: ProviderInstanceConfigMap = {
         [codexId]: {
@@ -391,6 +407,12 @@ describe("ProviderInstanceRegistryLive — all drivers slice", () => {
           enabled: false,
           config: makePiConfig({}),
         },
+        [rpiId]: {
+          driver: rpiDriverKind,
+          displayName: "rpi",
+          enabled: false,
+          config: makeRpiConfig({}),
+        },
       };
 
       const { registry } = yield* makeProviderInstanceRegistry<BuiltInDriversEnv>({
@@ -402,6 +424,7 @@ describe("ProviderInstanceRegistryLive — all drivers slice", () => {
           OpenCodeDriver,
           AntigravityDriver,
           PiDriver,
+          RpiDriver,
         ],
         configMap,
       });
@@ -412,9 +435,9 @@ describe("ProviderInstanceRegistryLive — all drivers slice", () => {
       expect(unavailable).toEqual([]);
 
       const instances = yield* registry.listInstances;
-      expect(instances).toHaveLength(6);
+      expect(instances).toHaveLength(7);
       expect(instances.map((instance) => instance.instanceId).toSorted()).toEqual(
-        [codexId, claudeId, cursorId, grokId, openCodeId, piId].toSorted(),
+        [codexId, claudeId, cursorId, grokId, openCodeId, piId, rpiId].toSorted(),
       );
 
       // Instance lookup by id resolves each instance to its own bundle —
@@ -426,12 +449,14 @@ describe("ProviderInstanceRegistryLive — all drivers slice", () => {
       const grok = yield* registry.getInstance(grokId);
       const openCode = yield* registry.getInstance(openCodeId);
       const pi = yield* registry.getInstance(piId);
+      const rpi = yield* registry.getInstance(rpiId);
       expect(codex?.driverKind).toBe(codexDriverKind);
       expect(claude?.driverKind).toBe(claudeDriverKind);
       expect(cursor?.driverKind).toBe(cursorDriverKind);
       expect(grok?.driverKind).toBe(grokDriverKind);
       expect(openCode?.driverKind).toBe(openCodeDriverKind);
       expect(pi?.driverKind).toBe(piDriverKind);
+      expect(rpi?.driverKind).toBe(rpiDriverKind);
       expect(codex?.displayName).toBe("Codex");
       expect(claude?.displayName).toBe("Claude");
       expect(cursor?.displayName).toBe("Cursor");

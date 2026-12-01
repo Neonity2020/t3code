@@ -771,6 +771,60 @@ export const PiSettings = makeProviderSettingsSchema(
 );
 export type PiSettings = typeof PiSettings.Type;
 
+export const RpiSettings = makeProviderSettingsSchema(
+  {
+    enabled: Schema.Boolean.pipe(
+      Schema.withDecodingDefault(Effect.succeed(true)),
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
+    binaryPath: makeBinaryPathSetting("rpi").pipe(
+      Schema.annotateKey({
+        title: "Binary path",
+        description: "Path to the rpi coding agent binary with stdio RPC support.",
+        providerSettingsForm: { placeholder: "rpi", clearWhenEmpty: "omit" },
+      }),
+    ),
+    provider: TrimmedString.pipe(
+      Schema.withDecodingDefault(Effect.succeed("openai")),
+      Schema.annotateKey({
+        title: "Model provider",
+        description: "rpi upstream provider name, such as openai, anthropic, mimo, or deepseek.",
+        providerSettingsForm: { placeholder: "openai", clearWhenEmpty: "omit" },
+      }),
+    ),
+    model: TrimmedString.pipe(
+      Schema.withDecodingDefault(Effect.succeed("gpt-4o-mini")),
+      Schema.annotateKey({
+        title: "Model",
+        description: "Model ID selected for rpi sessions.",
+        providerSettingsForm: { placeholder: "gpt-4o-mini", clearWhenEmpty: "omit" },
+      }),
+    ),
+    baseUrl: TrimmedString.pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
+      Schema.annotateKey({
+        title: "API base URL",
+        description: "Optional API root including the version segment.",
+        providerSettingsForm: { placeholder: "Use provider default", clearWhenEmpty: "omit" },
+      }),
+    ),
+    allowShell: Schema.Boolean.pipe(
+      Schema.withDecodingDefault(Effect.succeed(true)),
+      Schema.annotateKey({
+        title: "Allow shell commands",
+        description: "Allow rpi to run shell commands in the project workspace.",
+        providerSettingsForm: { control: "switch", clearWhenEmpty: "omit" },
+      }),
+    ),
+    customModels: Schema.Array(Schema.String).pipe(
+      Schema.withDecodingDefault(Effect.succeed([])),
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
+  },
+  { order: ["binaryPath", "provider", "model", "baseUrl", "allowShell"] },
+);
+export type RpiSettings = typeof RpiSettings.Type;
+
 export const ObservabilitySettings = Schema.Struct({
   otlpTracesUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   otlpMetricsUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
@@ -940,6 +994,7 @@ export const ServerSettings = Schema.Struct({
     opencode: OpenCodeSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
     antigravity: AntigravitySettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
     pi: PiSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+    rpi: RpiSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   }).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   // New driver-agnostic instance map. Keyed by `ProviderInstanceId`; values
   // are `ProviderInstanceConfig` envelopes. The driver-specific config blob
@@ -1114,6 +1169,16 @@ const PiSettingsPatch = Schema.Struct({
   customModels: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
+const RpiSettingsPatch = Schema.Struct({
+  enabled: Schema.optionalKey(Schema.Boolean),
+  binaryPath: Schema.optionalKey(TrimmedString),
+  provider: Schema.optionalKey(TrimmedString),
+  model: Schema.optionalKey(TrimmedString),
+  baseUrl: Schema.optionalKey(TrimmedString),
+  allowShell: Schema.optionalKey(Schema.Boolean),
+  customModels: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
 export const ServerSettingsPatch = Schema.Struct({
   // Server settings
   enableLegacyTokenStreaming: Schema.optionalKey(Schema.Boolean),
@@ -1160,6 +1225,7 @@ export const ServerSettingsPatch = Schema.Struct({
       opencode: Schema.optionalKey(OpenCodeSettingsPatch),
       antigravity: Schema.optionalKey(AntigravitySettingsPatch),
       pi: Schema.optionalKey(PiSettingsPatch),
+      rpi: Schema.optionalKey(RpiSettingsPatch),
     }),
   ),
   // Whole-map replacement for the new instance config. Patching individual
