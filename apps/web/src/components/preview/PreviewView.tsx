@@ -1,7 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type {
   DesktopPreviewAnnotationVoiceConfig,
@@ -14,6 +14,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
@@ -55,7 +56,13 @@ import {
   resolveDiscoveredServerUrl,
   resolveExternalServerUrl,
 } from "~/browser/browserTargetResolver";
-import { useEnvironmentSupportsServerBrowser } from "~/state/entities";
+import {
+  readProject,
+  readThreadShell,
+  useEnvironmentSupportsServerBrowser,
+  useProject,
+  useQuietThreadShell,
+} from "~/state/entities";
 import {
   useEnvironment,
   useEnvironmentHttpBaseUrl,
@@ -78,6 +85,7 @@ import { closePreviewSession } from "./closePreviewSession";
 import { openPreviewSession } from "./openPreviewSession";
 import { showPreviewPopup } from "./showPreviewPopup";
 import { PreviewChromeRow } from "./PreviewChromeRow";
+import { previewSourceLocation } from "./previewSourceLocation";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
@@ -198,7 +206,20 @@ export function PreviewView({
   const messages = useMessages();
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const [find, setFind] = useState<{ tabId: string; requestId: number } | null>(null);
-  const [pickActive, setPickActive] = useState(false);
+  const [pickMode, setPickMode] = useState<"annotation" | "source" | null>(null);
+  const pickActive = pickMode === "annotation";
+  const locateSourceActive = pickMode === "source";
+  const threadShell = useQuietThreadShell(threadRef);
+  const draftThread = useComposerDraftStore((store) =>
+    threadShell ? null : store.getDraftThreadByRef(threadRef),
+  );
+  const sourceThread = threadShell ?? draftThread;
+  const projectRef = sourceThread
+    ? scopeProjectRef(threadRef.environmentId, sourceThread.projectId)
+    : null;
+  const project = useProject(projectRef);
+  const workspaceRoot = sourceThread?.worktreePath ?? project?.workspaceRoot ?? null;
+  const canReadSource = useEnvironmentScope(threadRef.environmentId, AuthFilesystemReadScope);
   const canSendAnnotation =
     useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope) &&
     Boolean(onSendAnnotation);
@@ -766,7 +787,7 @@ export function PreviewView({
     const pickRequest = { cancelled: false };
     let submitted = false;
     pickActiveRef.current = pickRequest;
-    setPickActive(true);
+    setPickMode("annotation");
     // The guest learns only the dictation chords, never the whole keybinding config.
     const voice: DesktopPreviewAnnotationVoiceConfig = {
       sessionId: randomUUID(),
@@ -779,7 +800,7 @@ export function PreviewView({
       const isCurrentPick = pickActiveRef.current === pickRequest;
       if (isCurrentPick) {
         pickActiveRef.current = null;
-        setPickActive(false);
+        setPickMode(null);
         setAnnotationVoice(null);
       }
       if (
@@ -809,7 +830,7 @@ export function PreviewView({
       // The accepted pick must survive further clicks, tab changes, and unmount; stop cancellation here.
       if (pickActiveRef.current === pickRequest) {
         pickActiveRef.current = null;
-        setPickActive(false);
+        setPickMode(null);
         setAnnotationVoice(null);
         submitted = true;
       }
@@ -855,6 +876,57 @@ export function PreviewView({
     }).then(finishPick);
   };
 
+  const handleLocateSource = async () => {
+    const bridge = previewBridge;
+    if (!bridge?.pickElementSource || !runtimeTabId || !workspaceRoot || !canReadSource) return;
+    if (pickActiveRef.current) {
+      pickActiveRef.current.cancelled = true;
+      void bridge.cancelPickElement(runtimeTabId).catch(() => undefined);
+      return;
+    }
+
+    const request = { cancelled: false };
+    pickActiveRef.current = request;
+    setPickMode("source");
+    const focused = document.activeElement;
+    focusPreviewWebview(runtimeTabId);
+    const result = await settlePromise(() => bridge.pickElementSource(runtimeTabId));
+    if (pickActiveRef.current !== request) return;
+    pickActiveRef.current = null;
+    setPickMode(null);
+    if (focused instanceof HTMLElement && focused.isConnected)
+      focused.focus({ preventScroll: true });
+    if (request.cancelled) return;
+    if (result._tag === "Failure") {
+      toastManager.add(
+        stackedThreadToast({ type: "error", title: gt("Could not start source selection") }),
+      );
+      return;
+    }
+    if (result._tag !== "Success" || !result.value) return;
+
+    const currentThread =
+      readThreadShell(threadRef) ?? useComposerDraftStore.getState().getDraftThreadByRef(threadRef);
+    if (!currentThread || !readEnvironmentScope(threadRef.environmentId, AuthFilesystemReadScope))
+      return;
+    const currentProject = readProject(
+      scopeProjectRef(threadRef.environmentId, currentThread.projectId),
+    );
+    if ((currentThread.worktreePath ?? currentProject?.workspaceRoot) !== workspaceRoot) return;
+    const location = previewSourceLocation(result.value, workspaceRoot);
+    if (location) {
+      useRightPanelStore.getState().openFile(threadRef, location.path, location.line);
+    } else {
+      toastManager.add(
+        stackedThreadToast({
+          type: "info",
+          title: gt("Source location unavailable"),
+          description: gt("This element has no source location in the current workspace."),
+        }),
+      );
+    }
+  };
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the preview bridge whether an element pick may send annotations
   useEffect(() => {
     if (!pickActive || !previewBridge || !runtimeTabId) return;
@@ -865,17 +937,17 @@ export function PreviewView({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels an in-progress element pick on the preview bridge when the tab changes or on unmount
   useEffect(() => {
+    if (!visible || !previewBridge || !runtimeTabId) return;
+    const bridge = previewBridge;
     return () => {
       if (!pickActiveRef.current) return;
       pickActiveRef.current.cancelled = true;
       pickActiveRef.current = null;
-      if (previewBridge && runtimeTabId) {
-        void previewBridge.cancelPickElement(runtimeTabId).catch(() => undefined);
-      }
-      setPickActive(false);
+      void bridge.cancelPickElement(runtimeTabId).catch(() => undefined);
+      setPickMode(null);
       setAnnotationVoice(null);
     };
-  }, [runtimeTabId]);
+  }, [runtimeTabId, visible]);
 
   // Subscribe only while visible; ChatView always owns URL-aware toggle-panel handling.
   const onPreviewAction = useEffectEvent(
@@ -994,9 +1066,23 @@ export function PreviewView({
         pictureInPictureDisabled={
           isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
         }
+        onLocateSource={
+          previewBridge?.pickElementSource &&
+          tabId &&
+          !isServerTab &&
+          workspaceRoot &&
+          canReadSource
+            ? handleLocateSource
+            : undefined
+        }
+        locateSourceActive={locateSourceActive}
+        locateSourceDisabled={
+          pickActive ||
+          (!locateSourceActive && (!desktopOverlay?.hasWebContents || loading || isUnreachable))
+        }
         onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
         pickActive={pickActive}
-        pickDisabled={!tabId || isUnreachable}
+        pickDisabled={!tabId || isUnreachable || locateSourceActive}
         pickDisabledReason={
           isUnreachable
             ? gt("Page didn't load. Pick is unavailable until the page renders")
@@ -1042,6 +1128,11 @@ export function PreviewView({
           ) : null
         }
       />
+      {locateSourceActive ? (
+        <div role="status" className="shrink-0 border-b px-3 py-1.5 text-xs text-muted-foreground">
+          <T>Click an element to open its source. Press Esc to cancel.</T>
+        </div>
+      ) : null}
 
       <div ref={serverBodyRef} className="relative min-h-0 flex-1 overflow-hidden">
         {runtimeTabId && snapshot && isServerTab ? (

@@ -16,6 +16,7 @@ import type {
   DesktopPreviewFindResultEvent,
   DesktopPreviewOpenLinkEvent,
   DesktopPreviewPointerEvent,
+  PickedElementPayload,
   PreviewAnnotationPayload,
   PreviewAnnotationRect,
   PreviewAnnotationSubmissionResult,
@@ -92,7 +93,7 @@ import {
   START_PICK_CHANNEL,
   THUMB_PRESS_CHANNEL,
 } from "./GuestProtocol.ts";
-import { isPreviewAnnotationPayload } from "./PickedElementPayload.ts";
+import { isPickedElementPayload, isPreviewAnnotationPayload } from "./PickedElementPayload.ts";
 import { captureFavicon, safeHttpOrigin, selectFaviconCandidates } from "./FaviconCapture.ts";
 import { DEFAULT_RECORDING_INPUT_OPTIONS, type RecordingInputOptions } from "./RecordingInput.ts";
 
@@ -2375,14 +2376,16 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     );
   });
 
-  const pickElement = Effect.fn("PreviewManager.pickElement")(function* (
+  type PreviewElementSelectionResult = PreviewAnnotationSubmissionResult | PickedElementPayload;
+  const runElementPick = Effect.fn("PreviewManager.runElementPick")(function* (
     tabId: string,
+    mode: "annotation" | "source",
     voice?: DesktopPreviewAnnotationVoiceConfig,
   ) {
     const wc = yield* requireWebContents(tabId);
     yield* cancelPickElement(tabId);
     const annotationTheme = yield* Ref.get(annotationThemeRef);
-    return yield* Effect.callback<PreviewAnnotationSubmissionResult | null, PreviewManagerError>(
+    return yield* Effect.callback<PreviewElementSelectionResult | null, PreviewManagerError>(
       (resume) => {
         const session: PickSession = {
           voiceSessionId: voice?.sessionId,
@@ -2411,18 +2414,18 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           return true;
         };
         const finishPick = Effect.fn("PreviewManager.finishPickElement")(function* (
-          payload: PreviewAnnotationSubmissionResult | null,
+          payload: PreviewElementSelectionResult | null,
         ) {
           yield* cleanup();
           resume(Effect.succeed(payload));
         });
         const settlePick = Effect.fn("PreviewManager.settlePickElement")(function* (
-          payload: PreviewAnnotationSubmissionResult | null,
+          payload: PreviewElementSelectionResult | null,
         ) {
           if (!claimSettle()) return;
           yield* finishPick(payload);
         });
-        const settle = (payload: PreviewAnnotationSubmissionResult | null) => {
+        const settle = (payload: PreviewElementSelectionResult | null) => {
           runFork(settlePick(payload));
         };
         const cancelPickSession = Effect.fn("PreviewManager.cancelPickSession")(function* () {
@@ -2447,6 +2450,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         });
         const onMessage = (_event: Electron.IpcMainEvent, ...args: unknown[]): void => {
           const payload = args[0];
+          if (mode === "source") {
+            settle(isPickedElementPayload(payload) ? payload : null);
+            return;
+          }
           if (!isPreviewAnnotationPayload(payload)) {
             settle(null);
             return;
@@ -2546,6 +2553,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               annotationTheme,
               annotationSendEnabled.get(tabId) === true,
               voice,
+              mode,
             );
           });
         });
@@ -2561,6 +2569,21 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         return session.cancel;
       },
     );
+  });
+
+  const pickElement = Effect.fn("PreviewManager.pickElement")(function* (
+    tabId: string,
+    voice?: DesktopPreviewAnnotationVoiceConfig,
+  ) {
+    const result = yield* runElementPick(tabId, "annotation", voice);
+    return result && "annotation" in result ? result : null;
+  });
+
+  const pickElementSource = Effect.fn("PreviewManager.pickElementSource")(function* (
+    tabId: string,
+  ) {
+    const result = yield* runElementPick(tabId, "source");
+    return result && "stack" in result ? result : null;
   });
 
   const reapplyZoom = Effect.fn("PreviewManager.reapplyZoom")(function* () {
@@ -3849,6 +3872,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     openPictureInPicture,
     openDevTools,
     pickElement,
+    pickElementSource,
     readArtifact,
     updateAnnotationVoice,
     prepareWebview,
@@ -4126,6 +4150,9 @@ export class PreviewManager extends Context.Service<
       tabId: string,
       voice?: DesktopPreviewAnnotationVoiceConfig,
     ) => Effect.Effect<PreviewAnnotationSubmissionResult | null, PreviewManagerError>;
+    readonly pickElementSource: (
+      tabId: string,
+    ) => Effect.Effect<PickedElementPayload | null, PreviewManagerError>;
     readonly updateAnnotationVoice: (
       state: DesktopPreviewAnnotationVoiceState,
     ) => Effect.Effect<void, PreviewManagerError>;
@@ -4301,6 +4328,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     setAnnotationTheme: operations.setAnnotationTheme,
     setAnnotationSendEnabled: operations.setAnnotationSendEnabled,
     pickElement: operations.pickElement,
+    pickElementSource: operations.pickElementSource,
     updateAnnotationVoice: operations.updateAnnotationVoice,
     cancelPickElement: operations.cancelPickElement,
     captureScreenshot: operations.captureScreenshot,

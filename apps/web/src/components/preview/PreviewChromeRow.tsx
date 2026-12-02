@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
+  ScanLine,
   ExternalLink,
   MousePointerClick,
   PictureInPicture2,
@@ -43,6 +44,9 @@ interface Props {
   onPictureInPicture?: (() => void) | undefined;
   pictureInPicture?: boolean | undefined;
   pictureInPictureDisabled?: boolean | undefined;
+  onLocateSource?: (() => void) | undefined;
+  locateSourceActive?: boolean | undefined;
+  locateSourceDisabled?: boolean | undefined;
   onPickElement?: (() => void) | undefined;
   pickActive?: boolean | undefined;
   pickDisabled?: boolean | undefined;
@@ -73,6 +77,9 @@ export function PreviewChromeRow({
   onPictureInPicture,
   pictureInPicture,
   pictureInPictureDisabled,
+  onLocateSource,
+  locateSourceActive,
+  locateSourceDisabled,
   onPickElement,
   pickActive,
   pickDisabled,
@@ -226,6 +233,26 @@ export function PreviewChromeRow({
           ) : null}
         </InputGroup>
 
+        {onLocateSource ? (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                variant={locateSourceActive ? "secondary" : "ghost"}
+                size="icon-xs"
+                onClick={onLocateSource}
+                disabled={locateSourceDisabled}
+                aria-label={
+                  locateSourceActive ? gt("Cancel source selection") : gt("Locate source")
+                }
+                aria-pressed={locateSourceActive ?? false}
+                type="button"
+              />
+            }
+            label={locateSourceActive ? gt("Cancel source selection (Esc)") : gt("Locate source")}
+          >
+            <ScanLine className={cn(locateSourceActive && "text-primary")} />
+          </SharedTooltipTrigger>
+        ) : null}
         {onPickElement ? (
           <SharedTooltipTrigger
             render={

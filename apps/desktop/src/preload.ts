@@ -501,6 +501,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     },
     pickElement: (tabId, voice) =>
       ipcRenderer.invoke(IpcChannels.PREVIEW_PICK_ELEMENT_CHANNEL, { tabId, voice }),
+    pickElementSource: (tabId) =>
+      ipcRenderer.invoke(IpcChannels.PREVIEW_PICK_ELEMENT_SOURCE_CHANNEL, { tabId }),
     cancelPickElement: (tabId) =>
       ipcRenderer.invoke(IpcChannels.PREVIEW_CANCEL_PICK_ELEMENT_CHANNEL, { tabId }),
     captureScreenshot: (tabId) =>

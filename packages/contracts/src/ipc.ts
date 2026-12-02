@@ -1411,6 +1411,7 @@ export interface DesktopPreviewBridge {
     tabId: string,
     voice?: DesktopPreviewAnnotationVoiceConfig,
   ) => Promise<PreviewAnnotationSubmissionResult | null>;
+  pickElementSource: (tabId: string) => Promise<PickedElementPayload | null>;
   cancelPickElement: (tabId: string) => Promise<void>;
   captureScreenshot: (
     tabId: string,

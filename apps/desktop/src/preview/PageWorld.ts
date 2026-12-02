@@ -1,6 +1,7 @@
 import { getElementContext } from "react-grab/primitives";
 
 import { installPasskeyBridge } from "./PasskeyBridge.ts";
+import { reactDevSource } from "./ReactDevSource.ts";
 
 export interface PageWorldHost {
   /** Absent when this guest has no passkey bridge. */
@@ -16,12 +17,18 @@ export interface PageWorldHost {
 export function installPageWorld(host: PageWorldHost) {
   if (host.invokePasskey) installPasskeyBridge(host.invokePasskey);
   return {
-    elementContext: async (element: Element) => {
+    elementContext: async (element: Element, preferComponentSource?: boolean) => {
       const context = await getElementContext(element);
       return {
         selector: context.selector,
         htmlPreview: context.htmlPreview,
         componentName: context.componentName,
+        source: (preferComponentSource ? await reactDevSource(context.fiber) : null) ?? {
+          functionName: context.componentName,
+          fileName: context.filePath,
+          lineNumber: context.lineNumber,
+          columnNumber: context.columnNumber,
+        },
         styles: context.styles,
         // Fibers and elements cannot cross back to the preload, so only plain fields are passed.
         stack: context.stack?.map((frame) => ({

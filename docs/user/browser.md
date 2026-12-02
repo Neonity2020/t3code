@@ -19,6 +19,9 @@ Configure defaults in **Settings → Browser**:
 
 ## Pick elements, annotate, and record
 
+- **Locate source**: In a desktop Browser tab, choose **Locate source** and hover over the page to highlight an element. Click it to open its source file and line in the thread's workspace. Press **Esc** to cancel.
+- The locator uses React development metadata with workspace file paths, including inline source maps from Vite. For other frameworks or to supply a specific location, add a development-only attribute such as `data-t3-source="src/components/CheckoutButton.tsx:24"`. The path is relative to the thread's workspace. Descendants can use the location of their closest marked ancestor.
+
 - **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips.
 - **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
 

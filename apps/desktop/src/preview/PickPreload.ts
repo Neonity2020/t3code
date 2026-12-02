@@ -468,7 +468,10 @@ function withCaptureTimeout<A>(promise: Promise<A>, millis: number): Promise<A |
 const HTML_PREVIEW_MAX_CHARS = 500;
 
 /** Preserve the tag, HTML, and crop rect when React context lookup fails or stalls. */
-async function captureElement(element: Element): Promise<PickedElementPayload> {
+async function captureElement(
+  element: Element,
+  preferComponentSource = false,
+): Promise<PickedElementPayload> {
   const base = {
     pageUrl: location.href,
     pageTitle: document.title?.trim() || null,
@@ -477,18 +480,19 @@ async function captureElement(element: Element): Promise<PickedElementPayload> {
   };
   try {
     const context: unknown = await withCaptureTimeout(
-      Promise.resolve(pageWorld.elementContext(element)),
+      Promise.resolve(pageWorld.elementContext(element, preferComponentSource)),
       ELEMENT_CONTEXT_TIMEOUT_MS,
     );
     if (typeof context === "object" && context !== null) {
       const frames = pageField(context, "stack");
       const stack = Array.isArray(frames) ? frames.map(toStackFrame) : [];
+      const source = preferComponentSource ? toStackFrame(pageField(context, "source")) : null;
       return {
         ...base,
         selector: pageString(context, "selector"),
         htmlPreview: pageString(context, "htmlPreview") ?? "",
         componentName: pageString(context, "componentName"),
-        source: stack[0] ?? null,
+        source: source?.fileName && source.lineNumber ? source : (stack[0] ?? null),
         stack,
         styles: pageString(context, "styles") ?? "",
       };
@@ -1885,6 +1889,94 @@ function startAnnotation(
   };
 }
 
+function startSourcePick(): void {
+  activeSession?.teardown(false);
+  const host = document.createElement("div");
+  host.setAttribute(OVERLAY_ATTRIBUTE, "");
+  host.popover = "manual";
+  host.tabIndex = -1;
+  host.style.cssText = [
+    "position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0",
+    "background:transparent;overflow:visible;cursor:crosshair;outline:none",
+    `z-index:${Z_INDEX_OVERLAY}`,
+  ].join(";");
+  applyAnnotationTheme(host, annotationTheme);
+  const root = host.attachShadow({ mode: "closed" });
+  const outline = createBox(`var(--t3-primary, #3b82f6)`, PRIMARY_FILL);
+  outline.style.top = "0";
+  outline.style.left = "0";
+  root.append(outline);
+  let picking = false;
+  let finished = false;
+
+  const teardown = (notifyMain: boolean): void => {
+    if (finished) return;
+    finished = true;
+    host.remove();
+    activeSession = null;
+    if (notifyMain) ipcRenderer.send(ELEMENT_PICKED_CHANNEL, null);
+  };
+  const handleOverlayKey = (event: KeyboardEvent): void => {
+    if (event.isTrusted && event.type === "keydown" && event.key === "Escape") {
+      event.preventDefault();
+      teardown(true);
+    }
+  };
+  const blockPageInput = (event: Event): void => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  host.addEventListener("pointerdown", blockPageInput);
+  host.addEventListener("pointerup", blockPageInput);
+  host.addEventListener("contextmenu", blockPageInput);
+  host.addEventListener("pointermove", (event) => {
+    if (!event.isTrusted || picking) return;
+    const element = pickFromPoint(event.clientX, event.clientY);
+    if (element) positionBox(outline, visibleElementRect(element));
+    else outline.style.display = "none";
+  });
+  host.addEventListener("pointerleave", () => {
+    if (!picking) outline.style.display = "none";
+  });
+  host.addEventListener("click", (event) => {
+    blockPageInput(event);
+    if (!event.isTrusted || picking) return;
+    const element = pickFromPoint(event.clientX, event.clientY);
+    if (!element) return;
+    positionBox(outline, visibleElementRect(element));
+    picking = true;
+    const explicitLocation = element.closest("[data-t3-source]")?.getAttribute("data-t3-source");
+    const explicitFrame = explicitLocation?.slice(0, 4096).match(/^(.+):([1-9][0-9]*)$/u);
+    const source =
+      explicitFrame?.[1] && Number.isSafeInteger(Number(explicitFrame[2]))
+        ? {
+            functionName: null,
+            fileName: `t3-source:${explicitFrame[1]}`,
+            lineNumber: Number(explicitFrame[2]),
+            columnNumber: null,
+          }
+        : null;
+    void captureElement(element, source === null).then(
+      (picked) => {
+        if (finished) return;
+        ipcRenderer.send(ELEMENT_PICKED_CHANNEL, source ? { ...picked, source } : picked);
+        teardown(false);
+      },
+      () => teardown(true),
+    );
+  });
+
+  activeSession = {
+    teardown,
+    handleOverlayKey,
+    applyTheme: (theme) => applyAnnotationTheme(host, theme),
+    setSendEnabled: () => {},
+  };
+  document.documentElement.append(host);
+  host.showPopover();
+  host.focus({ preventScroll: true });
+}
+
 ipcRenderer.on(
   START_PICK_CHANNEL,
   (
@@ -1892,9 +1984,11 @@ ipcRenderer.on(
     theme: DesktopPreviewAnnotationTheme | undefined,
     sendEnabled?: boolean,
     voice?: DesktopPreviewAnnotationVoiceConfig,
+    mode?: "annotation" | "source",
   ) => {
     if (theme) annotationTheme = theme;
-    startAnnotation(sendEnabled === true, voice);
+    if (mode === "source") startSourcePick();
+    else startAnnotation(sendEnabled === true, voice);
   },
 );
 ipcRenderer.on(ANNOTATION_SEND_ENABLED_CHANNEL, (_event, enabled: boolean) => {

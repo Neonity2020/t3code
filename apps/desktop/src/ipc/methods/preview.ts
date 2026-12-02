@@ -28,6 +28,7 @@ import {
   DesktopPortForwardSchema,
   DesktopSharesLoopbackInputSchema,
   DesktopPreviewWebviewConfigSchema,
+  PickedElementPayloadSchema,
   PreviewAnnotationSubmissionResultSchema,
   PreviewCaptureFailure,
   DEFAULT_BROWSER_PROFILE_ID,
@@ -481,6 +482,16 @@ const pickElement = DesktopIpc.makeIpcMethod({
   }),
 });
 
+const pickElementSource = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.PREVIEW_PICK_ELEMENT_SOURCE_CHANNEL,
+  payload: DesktopPreviewTabInputSchema,
+  result: Schema.NullOr(PickedElementPayloadSchema),
+  handler: Effect.fn("desktop.ipc.preview.pickElementSource")(function* ({ tabId }) {
+    const manager = yield* PreviewManager.PreviewManager;
+    return yield* manager.pickElementSource(tabId);
+  }),
+});
+
 const updateAnnotationVoice = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PREVIEW_ANNOTATION_VOICE_STATE_CHANNEL,
   payload: DesktopPreviewAnnotationVoiceStateSchema,
@@ -590,6 +601,7 @@ export const methods = [
   setAnnotationTheme,
   setAnnotationSendEnabled,
   pickElement,
+  pickElementSource,
   cancelPickElement,
   captureScreenshot,
   revealArtifact,
