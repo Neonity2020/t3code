@@ -28,6 +28,10 @@ function processHandle(options: {
   return ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(42),
     exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(options.exitCode ?? 0)),
+    exitStatus: Effect.succeed({
+      _tag: "Exited",
+      code: ChildProcessSpawner.ExitCode(options.exitCode ?? 0),
+    }),
     isRunning: Effect.succeed(false),
     kill: () => Effect.void,
     unref: Effect.succeed(Effect.void),

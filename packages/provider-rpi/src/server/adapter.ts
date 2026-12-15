@@ -23,7 +23,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -58,7 +57,6 @@ import {
 import { buildRpiProcessEnv } from "./status.ts";
 
 export const RPI_PROVIDER = ProviderDriverKind.make("rpi");
-const DEFAULT_RPI_SETTINGS = Schema.decodeSync(RpiSettings)({});
 
 const RpiProviderCapabilitiesV2 = {
   runtimePolicy: { enforcement: "client-boundary" },
@@ -176,7 +174,7 @@ interface PendingApprovalState {
 }
 
 interface ActiveRpiTurn {
-  readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
   providerTurn: OrchestrationV2ProviderTurn;
   readonly startedAt: DateTime.Utc;
   readonly itemOrdinals: Map<string, number>;
@@ -199,7 +197,7 @@ function providerRef(
 }
 
 function resolveApprovalMode(
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
 ): "read-only" | "ask" | "auto" {
   if (runtimePolicy.sandboxPolicy === "read-only") return "read-only";
   if (runtimePolicy.runtimeMode === "approval-required") return "ask";
@@ -237,7 +235,7 @@ export const makeRpiAdapterV2 = Effect.fn("makeRpiAdapterV2")(function* (
       ...(payload === undefined ? {} : { payload }),
     });
 
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId: options.instanceId,
     driver: RPI_PROVIDER,
     getCapabilities: Effect.fn("RpiAdapterV2.getCapabilities")(function () {
@@ -247,7 +245,7 @@ export const makeRpiAdapterV2 = Effect.fn("makeRpiAdapterV2")(function* (
       return Effect.succeed(turnScopedSelectionTransition());
     }),
     openSession: Effect.fn("RpiAdapterV2.openSession")(function* (
-      input: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+      input: ProviderAdapter.ProviderAdapterOpenSessionInput,
     ) {
       const scope = yield* Effect.scope;
       const cwd = input.runtimePolicy.cwd ?? host.paths.cwd;
@@ -275,9 +273,7 @@ export const makeRpiAdapterV2 = Effect.fn("makeRpiAdapterV2")(function* (
           return { connection, scope: connectionScope };
         }).pipe(
           Effect.provideService(Scope.Scope, connectionScope),
-          Effect.onExit((exit) =>
-            Exit.isFailure(exit) ? Scope.close(connectionScope, exit) : Effect.void,
-          ),
+          Effect.onError((cause) => Scope.close(connectionScope, Exit.failCause(cause))),
         );
       });
 
@@ -311,8 +307,8 @@ export const makeRpiAdapterV2 = Effect.fn("makeRpiAdapterV2")(function* (
       };
 
       const events = yield* Queue.unbounded<
-        ProviderAdapter.ProviderAdapterV2Event,
-        ProviderAdapter.ProviderAdapterV2Error | Cause.Done
+        ProviderAdapter.ProviderAdapterEvent,
+        ProviderAdapter.ProviderAdapterError | Cause.Done
       >();
       const sessionEventPermit = yield* Semaphore.make(1);
       const pendingApprovals = new Map<string, PendingApprovalState>();
@@ -323,7 +319,7 @@ export const makeRpiAdapterV2 = Effect.fn("makeRpiAdapterV2")(function* (
       let rpiSessionId: string | null = null;
       let closed = false;
 
-      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+      const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
 
       const updateProviderSession = Effect.fnUntraced(function* (
@@ -1003,7 +999,7 @@ export const makeRpiAdapterV2 = Effect.fn("makeRpiAdapterV2")(function* (
       );
 
       const ensureOrResumeThread = Effect.fnUntraced(function* (
-        threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput,
+        threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput,
       ) {
         if (activeTurn !== null) {
           return yield* protocolError("Cannot switch rpi threads while a turn is active");
@@ -1091,7 +1087,7 @@ export const makeRpiAdapterV2 = Effect.fn("makeRpiAdapterV2")(function* (
         return nextThread;
       });
 
-      const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+      const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
         instanceId: options.instanceId,
         driver: RPI_PROVIDER,
         providerSessionId: input.providerSessionId,
@@ -1366,9 +1362,6 @@ export type RpiAdapterV2DriverEnv =
   | ProviderHost.ProviderHost;
 
 export const RpiAdapterV2Driver: ProviderAdapterDriver<RpiSettings, RpiAdapterV2DriverEnv> = {
-  driverKind: RPI_PROVIDER,
-  configSchema: RpiSettings,
-  defaultConfig: (): RpiSettings => DEFAULT_RPI_SETTINGS,
   create: Effect.fn("RpiAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<RpiSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;

@@ -3,7 +3,7 @@ import { TraceMap, originalPositionFor } from "@jridgewell/trace-mapping";
 const MAX_MODULE_BYTES = 2 * 1024 * 1024;
 
 async function fetchModuleSource(url: URL): Promise<string | null> {
-  // @effect-diagnostics-next-line globalFetch:off -- Runs in the preview page world to read its own module.
+  // oxlint-disable-next-line effecttsgo/global-fetch -- Runs in the preview page world to read its own module.
   const response = await fetch(url, {
     mode: "same-origin",
     redirect: "error",

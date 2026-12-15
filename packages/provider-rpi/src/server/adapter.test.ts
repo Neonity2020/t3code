@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   type ModelSelection,
   NodeId,
@@ -36,10 +37,10 @@ const layerTest = Layer.mergeAll(
   IdAllocator.layer,
   TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
   Layer.succeed(HostProcess.Environment, {}),
-);
+).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
 const runtimePolicy = (runtimeMode: "approval-required" | "full-access" = "approval-required") =>
-  ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  ProviderAdapter.ProviderAdapterRuntimePolicy.make({
     runtimeMode,
     interactionMode: "default",
     cwd: null,
@@ -145,6 +146,7 @@ const makeFakeRpi = Effect.fnUntraced(function* () {
       ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(101),
         exitCode: Effect.never,
+        exitStatus: Effect.never,
         isRunning: Effect.succeed(true),
         kill: () => Effect.void,
         unref: Effect.succeed(Effect.void),
@@ -186,13 +188,13 @@ const openTestSession = Effect.fnUntraced(function* (
     runtimePolicy: runtimePolicy(),
   });
 
-  const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+  const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
   yield* runtime.events.pipe(
     Stream.runForEach((event) => Queue.offer(emitted, event)),
     Effect.forkScoped,
   );
 
-  const takeEvent = (predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean) =>
+  const takeEvent = (predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean) =>
     Effect.gen(function* () {
       while (true) {
         const event = yield* Queue.take(emitted);
@@ -233,7 +235,7 @@ const makeAppThread = Effect.fnUntraced(function* (
 });
 
 const startTurn = Effect.fnUntraced(function* (
-  runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+  runtime: ProviderAdapter.ProviderAdapterSessionRuntime,
   providerThread: OrchestrationV2ProviderThread,
   text: string,
   model = "gpt-4o-mini",
